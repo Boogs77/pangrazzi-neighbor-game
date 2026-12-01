@@ -215,7 +215,7 @@ piano terra:  R
 - 💡 Spendere gli euro tra un turno e l'altro in miglioramenti (idraulico più veloce, ascensore nuovo…).
 - 💡 Eventi speciali: blackout, ispezione, Natale.
 - 💡 Più palazzi / livelli.
-- 💡 Classifica locale dei punteggi.
+- ✅ Classifica online su database (Firestore, stesso progetto degli altri giochi): una per l'arcade e una per ogni minigioco, con nome, punti e amministratore; senza rete restano i record del telefono.
 
 ### Presentazione
 - 💡 Schermata del titolo con logo.

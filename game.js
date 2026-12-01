@@ -20,14 +20,36 @@ const store = {
 };
 let lang = store.get('lang', 'it');
 const L = (it, en) => lang == 'en' ? en : it;
-const records = id => store.get('rec.' + id, []);
-function addRecord(id, name, score) {
-  const list = records(id), entry = { name, score };
-  list.push(entry);
-  list.sort((a, b) => b.score - a.score);
-  const top = list.slice(0, 5);
-  store.set('rec.' + id, top);
-  return top.indexOf(entry);
+const localRecords = id => store.get('rec.' + id, []).filter(r => r && typeof r.name == 'string');
+function addRecord(id, entry) {
+  store.set('rec.' + id, localRecords(id).concat(entry).sort((a, b) => b.score - a.score).slice(0, 10));
+}
+
+/* --- classifica online (leaderboard.js): lista per gioco, copiata sul telefono e unita ai record locali --- */
+const Board = window.Leaderboard || { online: () => false };
+const boards = {};
+const boardOf = id => boards[id] || (boards[id] = { list: store.get('board.' + id, null), ok: false, failed: false, at: 0, asking: null });
+// rilegge la lista dal database (al massimo una volta al minuto, salvo force); after = promessa da attendere prima (invio punteggio)
+function refreshBoard(id, after, force) {
+  const b = boardOf(id);
+  if (!Board.online() || (!force && b.asking && performance.now() - b.at < 60000)) return;
+  b.at = performance.now();
+  const ask = b.asking = Promise.resolve(after).then(() => Board.top(id))
+    .then(list => { if (ask === b.asking) { b.list = list; b.ok = true; b.failed = false; store.set('board.' + id, list); } })
+    .catch(() => { if (ask === b.asking) b.failed = true; });
+}
+// i 10 migliori: lista online più i record del telefono non ancora presenti online
+function records(id) {
+  const local = localRecords(id), online = boardOf(id).list;
+  if (!online) return local;
+  return online.concat(local.filter(l => !online.some(o => o.name == l.name && o.score == l.score)))
+    .sort((a, b) => b.score - a.score).slice(0, 10);
+}
+// stato della classifica per la riga in fondo
+function boardStatus(id) {
+  const b = boardOf(id);
+  if (!Board.online() || b.failed) return [L('Senza rete: record del telefono', 'Offline: scores on this phone'), C.dim];
+  return b.ok ? [L('Classifica online', 'Online leaderboard'), C.b] : [L('Carico...', 'Loading...'), C.dim];
 }
 
 /* --- disegno --- */
@@ -97,7 +119,7 @@ function fitName() { if (nameBox) nameInput.style.fontSize = Math.max(10, wrap.c
 addEventListener('resize', fitName);
 
 const bg = new Image();
-bg.src = 'assets/edificio.png?v=202610241827';
+bg.src = 'assets/edificio.png?v=202612011900';
 
 /* --- testi inglesi degli amministratori (gli italiani sono in admins-art.js) --- */
 const ADMIN_EN = [
@@ -172,6 +194,7 @@ const Choose = {
 
 /* =================== MENU MINIGIOCHI =================== */
 const Menu = {
+  enter() { GAMES.forEach(gm => refreshBoard(gm.id)); },
   draw() {
     g.rect(C.bg, 0, 0, W, H);
     center(L('Minigiochi', 'Minigames'), 4, C.y);
@@ -191,6 +214,7 @@ const Menu = {
     const more = 13 - GAMES.length, ms = L('+' + more + ' in arrivo', '+' + more + ' coming');
     if (more > 0) text(ms, 234 - F.width(ms), 16, C.dim);
     button(8, 119, 112, 12, L('Cambia amministratore', 'Change administrator'), () => go(Choose), C.pan, C.ink);
+    button(124, 119, 52, 12, L('Classifica', 'Scores'), () => go(Scores, GAMES[0].id, Menu));
     button(180, 119, 52, 12, L('Indietro', 'Back'), () => go(Mode), C.pan, C.ink);
   },
   key(k) { if (k == 'Escape') go(Mode); }
@@ -198,6 +222,7 @@ const Menu = {
 
 /* =================== MODALITÀ: ARCADE O MINIGIOCHI =================== */
 const Mode = {
+  enter() { refreshBoard('arcade'); },
   draw() {
     g.rect(C.bg, 0, 0, W, H);
     center(L('Come vuoi giocare?', 'How do you want to play?'), 4, C.y);
@@ -219,6 +244,7 @@ const Mode = {
       button(x + 24, y + 73, 60, 11, L('Gioca', 'Play'), c.fn);
     });
     button(8, 120, 112, 12, L('Cambia amministratore', 'Change administrator'), () => go(Choose), C.pan, C.ink);
+    button(124, 120, 52, 12, L('Classifica', 'Scores'), () => go(Scores, 'arcade', Mode));
     button(180, 120, 52, 12, L('Titolo', 'Title'), () => go(Title), C.pan, C.ink);
   },
   key(k) { if (k == 'Escape') go(Title); }
@@ -440,17 +466,21 @@ const Play = {
 /* =================== FINE: NOME E RECORD =================== */
 const End = {
   enter(gm, score) {
-    this.gm = gm; this.score = score; this.saved = -1;
+    this.gm = gm; this.score = score; this.saved = false; this.mine = null;
     const recs = records(gm.id);
     this.isBest = !recs.length || score > recs[0].score;
     showName(84, 58, 72, 12, store.get('lastName', ''));
   },
   submit() {
-    if (this.saved >= 0) return;
+    if (this.saved) return;
     const n = (nameInput.value.trim() || 'BOOGS').toUpperCase().slice(0, 10);   // nome vuoto: BOOGS
     store.set('lastName', n);
-    this.saved = addRecord(this.gm.id, n, this.score);
+    const id = this.gm.id, entry = this.mine = { name: n, score: this.score, admin: adminIndex() };
+    addRecord(id, entry);
+    this.saved = true;
     hideName();
+    // online solo i punteggi sopra zero; la lista si rilegge dopo l'invio
+    if (Board.online() && this.score > 0) refreshBoard(id, Board.add(id, n, this.score, entry.admin).catch(() => {}), true);
   },
   draw() {
     const gm = this.gm;
@@ -461,23 +491,59 @@ const End = {
     center(gm.title(), 23, C.dim);
     center(String(this.score), 31, C.ink, 2);
     if (this.isBest && this.score > 0) center(L('Nuovo record!', 'New record!'), 44, C.g);
-    if (this.saved < 0) {
+    if (!this.saved) {
       center(L('Scrivi il tuo nome', 'Type your name'), 51, C.ink);
       button(95, 75, 50, 11, L('Salva', 'Save'), () => this.submit());
       center(L('(oppure Invio)', '(or press Enter)'), 90, C.dim);
     } else {
       center(L('Classifica', 'High scores'), 51, C.y);
-      records(gm.id).forEach((r, k) => {
-        const c = k == this.saved ? C.y : C.ink, y = 60 + k * 9;
-        text((k + 1) + '. ' + r.name, 64, y, c);
-        const s = String(r.score);
-        text(s, 176 - F.width(s), y, c);
-      });
+      scoreRows(records(gm.id).slice(0, 5), 44, 60, 152, 8, this.mine);
+      const [st, sc] = boardStatus(gm.id);
+      center(st, 102, sc);
     }
     button(30, 119, 80, 12, L('Rigioca', 'Play again'), () => gm.restart ? gm.restart() : go(Intro, gm));
     button(130, 119, 80, 12, L('Menu', 'Menu'), () => gm.back ? gm.back() : go(Menu), C.pan, C.ink);
   },
-  key(k) { if (k == 'Enter' && this.saved >= 0) this.gm.back ? this.gm.back() : go(Menu); }
+  key(k) { if (k == 'Enter' && this.saved) this.gm.back ? this.gm.back() : go(Menu); }
+};
+
+// righe della classifica: posizione, nome, amministratore, punti (in giallo il punteggio appena salvato)
+function scoreRows(list, x, y, w, gap, mine) {
+  list.forEach((r, k) => {
+    const c = mine && r.name == mine.name && r.score == mine.score ? C.y : C.ink, yy = y + k * gap, s = String(r.score);
+    text((k + 1) + '.', x, yy, c);
+    text(r.name, x + 12, yy, c);
+    if (r.admin != null) text(adminText(Math.max(0, Math.min(4, r.admin | 0))).name, x + 58, yy, C.dim);
+    text(s, x + w - F.width(s), yy, c);
+  });
+}
+
+/* =================== CLASSIFICA: ARCADE E OGNI MINIGIOCO =================== */
+const Scores = {
+  enter(id, from) { this.ids = ['arcade'].concat(GAMES.map(gm => gm.id)); this.i = Math.max(0, this.ids.indexOf(id)); this.from = from || Mode; refreshBoard(id); },
+  move(d) { this.i = (this.i + d + this.ids.length) % this.ids.length; refreshBoard(this.ids[this.i]); },
+  draw() {
+    const id = this.ids[this.i], gm = id == 'arcade' ? ARCADE : GAME(id);
+    g.rect(C.bg, 0, 0, W, H);
+    center(L('Classifica', 'High scores'), 4, C.y);
+    g.rect(C.y, 0, 12, W, 1);
+    button(6, 16, 14, 11, '<', () => this.move(-1), C.pan, C.ink);
+    button(220, 16, 14, 11, '>', () => this.move(1), C.pan, C.ink);
+    if (id != 'arcade') miniIcon(id, 120 - (F.width(gm.title()) >> 1) - 8, 21);
+    center(gm.title(), 19, C.y);
+    panel(30, 30, 180, 84);
+    const list = records(id), b = boardOf(id);
+    if (!list.length) center(Board.online() && !b.ok && !b.failed ? L('Carico...', 'Loading...') : L('Ancora nessun punteggio', 'No score yet'), 66, C.dim);
+    scoreRows(list, 36, 34, 168, 8);
+    const [st, sc] = boardStatus(id);
+    text(st, 6, 123, sc);
+    button(180, 119, 52, 12, L('Indietro', 'Back'), () => go(this.from), C.pan, C.ink);
+  },
+  key(k) {
+    if (k == 'ArrowLeft') this.move(-1);
+    else if (k == 'ArrowRight') this.move(1);
+    else if (k == 'Escape' || k == 'Enter') go(this.from);
+  }
 };
 
 /* =================== MINIGIOCO 1: PERDITA D'ACQUA =================== */
