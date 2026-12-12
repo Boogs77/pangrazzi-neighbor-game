@@ -258,7 +258,7 @@ Codice: `admins-art.js` (sprite + schede), `pixel-font.js` (carattere 3×5 compl
 - Dopo la scelta dell'amministratore: **Arcade** oppure **Minigiochi** (scelta libera, per allenarsi).
 - **Arcade**: turni sul condominio; gli appartamenti con un problema lampeggiano e si clicca su di loro per avviare il minigioco. Turno 1 = 2 minigiochi, poi +2 ogni turno. Punteggio totale + bonus felicità a fine turno, record con nome. Felicità a 0 = sfrattato.
 - In arcade i minigiochi sono brevi e dicono se il problema è **risolto** (felicità +10) o no (−10); un problema ignorato fino alla scadenza vale −15.
-- Implementato: **tutti i 13 minigiochi** e 7 turni arcade (2 minigiochi nuovi per turno, l'ultimo +1). Da fare: Assemblea a fine turno (14), bonus/malus degli amministratori.
+- Implementato: **tutti i 13 minigiochi** e 7 turni arcade (2 minigiochi nuovi per turno, l'ultimo +1). **12/12/2026, Marco:** per l'Assemblea a fine turno (14) e i bonus/malus degli amministratori va bene così, si lascia com'è.
 
 ### Regole comuni a tutti i minigiochi ✅
 - **Prima di partire**: una schermata con una **spiegazione simpatica** (chi chiama, cosa succede, come si gioca) e un tasto VIA.
