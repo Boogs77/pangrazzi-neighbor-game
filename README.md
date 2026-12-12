@@ -16,4 +16,4 @@ Arcade game in pixel art set in a real condominium in Bagni di Rabbi (Trentino).
 ## Leaderboard
 One online list for the arcade and one for each minigame, on Cloud Firestore (same Firebase project as the Save Classic Arcade games and Decima Regio Veterans), documents in `pangrazzi/{game}/scores` with name, score and administrator. Scores above zero are sent when the player saves their name. Without network, or if the database refuses the request, each phone shows its own scores.
 
-The rules for the whole Firebase project are in `firestore.rules`: paste them in the Firebase console (Firestore Database > Rules) and publish. A new minigame id must be added to the list in the rules.
+The rules for the whole Firebase project are in `firestore.rules`: paste them in the Firebase console (Firestore Database > Rules) and publish. A new minigame id must be added to the list in the rules. The web API key is restricted to `https://boogs77.github.io/*` and to the Cloud Firestore API; Firestore itself relies on the rules, not on the key.
